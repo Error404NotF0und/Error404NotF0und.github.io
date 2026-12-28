@@ -348,9 +348,9 @@ function App() {
       const releaseProgress = clamp((height - bounds.bottom) / height, 0, 1);
       const mobile = width < 680;
       const cards = posterRefs.current;
-      const measuredCardWidth = cards.find((card) => card)?.offsetWidth ?? 0;
-      const cardWidth =
-        measuredCardWidth || (mobile ? 92 : clamp(width * 0.14, 128, 178));
+      const cardWidth = mobile
+        ? clamp(width * 0.24, 84, 110)
+        : clamp(width * 0.14, 128, 178);
       const cardHeight = cardWidth / 0.75;
       const ringRadiusX = width * (mobile ? 0.32 : 0.23);
       const ringRadiusY = height * (mobile ? 0.2 : 0.2);
@@ -375,14 +375,16 @@ function App() {
         let z = lerp(ringZ, 0, gridProgress);
         let rotateY = lerp(-Math.sin(angle) * 34, 0, gridProgress);
         let rotateZ = lerp(Math.cos(angle) * 11, 0, gridProgress);
-        const scale = lerp(0.67 + ((ringZ + 185) / 370) * 0.32, 0.9, gridProgress);
+        let scale = lerp(
+          0.67 + ((ringZ + 185) / 370) * 0.32,
+          0.9,
+          gridProgress,
+        );
         const baseOpacity = lerp(
           0.36 + ((ringZ + 185) / 370) * 0.52,
           1,
           gridProgress,
         );
-        let stretchX = 1;
-        let stretchY = 1;
         const target = projectCardRefs.current[index]?.getBoundingClientRect();
 
         if (target) {
@@ -401,11 +403,15 @@ function App() {
           z = lerp(z, 0, dockProgress);
           rotateY = lerp(rotateY, 0, dockProgress);
           rotateZ = lerp(rotateZ, 0, dockProgress);
-          stretchX = lerp(1, target.width / (cardWidth * scale), dockProgress);
-          stretchY = lerp(1, target.height / (cardHeight * scale), dockProgress);
+          scale = lerp(scale, 1, dockProgress);
+          card.style.width = `${lerp(cardWidth, target.width, dockProgress)}px`;
+          card.style.height = `${lerp(cardHeight, target.height, dockProgress)}px`;
+        } else {
+          card.style.width = "";
+          card.style.height = "";
         }
 
-        card.style.transform = `translate3d(${x}px, ${y}px, ${z}px) translate(-50%, -50%) rotateY(${rotateY}deg) rotateZ(${rotateZ}deg) scale(${scale}) scaleX(${stretchX}) scaleY(${stretchY})`;
+        card.style.transform = `translate3d(${x}px, ${y}px, ${z}px) translate(-50%, -50%) rotateY(${rotateY}deg) rotateZ(${rotateZ}deg) scale(${scale})`;
         card.style.opacity = String(baseOpacity * (1 - handoff));
         card.style.zIndex = String(Math.round(z + 300));
       });
@@ -457,6 +463,8 @@ function App() {
         card.style.opacity = "";
         card.style.visibility = "";
         card.style.pointerEvents = "";
+        card.style.width = "";
+        card.style.height = "";
       });
     };
   }, []);
