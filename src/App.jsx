@@ -1,5 +1,7 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import havenScreenshot from "../assets/projects/haven-dhaka-gameplay.png";
+
+const typewriterWords = ["life", "motion", "purpose", "meaning"];
 
 const projects = [
   {
@@ -154,10 +156,11 @@ function ProjectArt({ project }) {
   );
 }
 
-function ProjectCard({ project, featured = false }) {
+function ProjectCard({ project, featured = false, cardRef }) {
   return (
     <a
       className={`project-card${featured ? " featured" : ""}`}
+      ref={cardRef}
       href={project.href}
       target="_blank"
       rel="noreferrer"
@@ -231,23 +234,92 @@ function PosterArt({ project }) {
   );
 }
 
+function TypewriterWord() {
+  const [word, setWord] = useState(typewriterWords[0]);
+
+  useEffect(() => {
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      return undefined;
+    }
+
+    let wordIndex = 0;
+    let characterCount = typewriterWords[0].length;
+    let deleting = true;
+    let timeoutId;
+
+    const typeNextCharacter = () => {
+      const currentWord = typewriterWords[wordIndex];
+
+      if (deleting) {
+        characterCount -= 1;
+        setWord(currentWord.slice(0, characterCount));
+        if (characterCount === 0) {
+          wordIndex = (wordIndex + 1) % typewriterWords.length;
+          deleting = false;
+          timeoutId = window.setTimeout(typeNextCharacter, 300);
+          return;
+        }
+        timeoutId = window.setTimeout(typeNextCharacter, 65);
+        return;
+      }
+
+      characterCount += 1;
+      setWord(currentWord.slice(0, characterCount));
+      if (characterCount === currentWord.length) {
+        deleting = true;
+        timeoutId = window.setTimeout(typeNextCharacter, 1250);
+        return;
+      }
+      timeoutId = window.setTimeout(typeNextCharacter, 105);
+    };
+
+    timeoutId = window.setTimeout(typeNextCharacter, 1250);
+    return () => window.clearTimeout(timeoutId);
+  }, []);
+
+  return (
+    <span className="typewriter-word" aria-hidden="true">
+      {word}
+    </span>
+  );
+}
+
 function App() {
   const headerRef = useRef(null);
   const trackRef = useRef(null);
+  const stageRef = useRef(null);
+  const titleLensRef = useRef(null);
   const copyRef = useRef(null);
   const sideCopyRef = useRef(null);
   const captionRef = useRef(null);
   const rulerThumbRef = useRef(null);
   const posterRefs = useRef([]);
+  const projectCardRefs = useRef([]);
+
+  const updateTitleLens = (event) => {
+    const lens = titleLensRef.current;
+    if (!lens) return;
+    const bounds = event.currentTarget.getBoundingClientRect();
+    lens.style.setProperty("--lens-x", `${event.clientX - bounds.left}px`);
+    lens.style.setProperty("--lens-y", `${event.clientY - bounds.top}px`);
+    lens.classList.add("is-active");
+  };
+
+  const hideTitleLens = () => {
+    titleLensRef.current?.classList.remove("is-active");
+  };
 
   useEffect(() => {
     const track = trackRef.current;
-    if (!track) return undefined;
+    const stage = stageRef.current;
+    if (!track || !stage) return undefined;
 
     const reducedMotion = window.matchMedia(
       "(prefers-reduced-motion: reduce)",
     ).matches;
     if (reducedMotion) return undefined;
+
+    document.documentElement.classList.add("kinetic-handoff-active");
 
     const desktopSlots = [
       [-1.12, -0.68],
@@ -268,10 +340,12 @@ function App() {
     const updateScene = () => {
       frame = 0;
       const bounds = track.getBoundingClientRect();
+      const stageBounds = stage.getBoundingClientRect();
       const scrollDistance = Math.max(track.offsetHeight - window.innerHeight, 1);
       const progress = clamp(-bounds.top / scrollDistance, 0, 1);
       const width = window.innerWidth;
       const height = window.innerHeight;
+      const releaseProgress = clamp((height - bounds.bottom) / height, 0, 1);
       const mobile = width < 680;
       const cards = posterRefs.current;
       const measuredCardWidth = cards.find((card) => card)?.offsetWidth ?? 0;
@@ -281,7 +355,9 @@ function App() {
       const ringRadiusX = width * (mobile ? 0.32 : 0.23);
       const ringRadiusY = height * (mobile ? 0.2 : 0.2);
       const ringCenterX = mobile ? 0 : width * 0.14;
-      const gridProgress = easeInOut(clamp((progress - 0.46) / 0.43, 0, 1));
+      const gridProgress = easeInOut(clamp(progress / 0.72, 0, 1));
+      const dockProgress = easeInOut(clamp(releaseProgress / 0.75, 0, 1));
+      const handoff = easeInOut(clamp((releaseProgress - 0.67) / 0.08, 0, 1));
       const slots = mobile ? mobileSlots : desktopSlots;
 
       cards.forEach((card, index) => {
@@ -294,17 +370,51 @@ function App() {
         const [slotX, slotY] = slots[index];
         const gridX = slotX * cardWidth * (mobile ? 1.23 : 1.72);
         const gridY = slotY * cardHeight * (mobile ? 1.04 : 1.1);
-        const x = lerp(ringX, gridX, gridProgress);
-        const y = lerp(ringY, gridY, gridProgress);
-        const z = lerp(ringZ, 0, gridProgress);
-        const rotateY = lerp(-Math.sin(angle) * 34, 0, gridProgress);
-        const rotateZ = lerp(Math.cos(angle) * 11, 0, gridProgress);
+        let x = lerp(ringX, gridX, gridProgress);
+        let y = lerp(ringY, gridY, gridProgress);
+        let z = lerp(ringZ, 0, gridProgress);
+        let rotateY = lerp(-Math.sin(angle) * 34, 0, gridProgress);
+        let rotateZ = lerp(Math.cos(angle) * 11, 0, gridProgress);
         const scale = lerp(0.67 + ((ringZ + 185) / 370) * 0.32, 0.9, gridProgress);
-        const opacity = lerp(0.36 + ((ringZ + 185) / 370) * 0.52, 1, gridProgress);
+        const baseOpacity = lerp(
+          0.36 + ((ringZ + 185) / 370) * 0.52,
+          1,
+          gridProgress,
+        );
+        let stretchX = 1;
+        let stretchY = 1;
+        const target = projectCardRefs.current[index]?.getBoundingClientRect();
 
-        card.style.transform = `translate3d(${x}px, ${y}px, ${z}px) translate(-50%, -50%) rotateY(${rotateY}deg) rotateZ(${rotateZ}deg) scale(${scale})`;
-        card.style.opacity = String(opacity);
+        if (target) {
+          const targetX =
+            target.left +
+            target.width / 2 -
+            stageBounds.left -
+            stageBounds.width / 2;
+          const targetY =
+            target.top +
+            target.height / 2 -
+            stageBounds.top -
+            stageBounds.height / 2;
+          x = lerp(x, targetX, dockProgress);
+          y = lerp(y, targetY, dockProgress);
+          z = lerp(z, 0, dockProgress);
+          rotateY = lerp(rotateY, 0, dockProgress);
+          rotateZ = lerp(rotateZ, 0, dockProgress);
+          stretchX = lerp(1, target.width / (cardWidth * scale), dockProgress);
+          stretchY = lerp(1, target.height / (cardHeight * scale), dockProgress);
+        }
+
+        card.style.transform = `translate3d(${x}px, ${y}px, ${z}px) translate(-50%, -50%) rotateY(${rotateY}deg) rotateZ(${rotateZ}deg) scale(${scale}) scaleX(${stretchX}) scaleY(${stretchY})`;
+        card.style.opacity = String(baseOpacity * (1 - handoff));
         card.style.zIndex = String(Math.round(z + 300));
+      });
+
+      projectCardRefs.current.forEach((card) => {
+        if (!card) return;
+        card.style.opacity = String(handoff);
+        card.style.visibility = handoff > 0.02 ? "visible" : "hidden";
+        card.style.pointerEvents = handoff > 0.98 ? "auto" : "none";
       });
 
       const copyFade = 1 - easeInOut(clamp((progress - 0.08) / 0.3, 0, 1));
@@ -341,6 +451,13 @@ function App() {
       window.cancelAnimationFrame(frame);
       window.removeEventListener("scroll", scheduleUpdate);
       window.removeEventListener("resize", scheduleUpdate);
+      document.documentElement.classList.remove("kinetic-handoff-active");
+      projectCardRefs.current.forEach((card) => {
+        if (!card) return;
+        card.style.opacity = "";
+        card.style.visibility = "";
+        card.style.pointerEvents = "";
+      });
     };
   }, []);
 
@@ -377,15 +494,34 @@ function App() {
           aria-labelledby="hero-title"
           ref={trackRef}
         >
-          <div className="hero-stage">
+          <div className="hero-stage" ref={stageRef}>
             <div className="hero-copy" ref={copyRef}>
               <p className="eyebrow">
                 <span />
                 Available for interesting ideas
               </p>
-              <h1 id="hero-title">
-                Building useful things
-                <span>on the internet.</span>
+              <h1
+                id="hero-title"
+                onPointerMove={updateTitleLens}
+                onPointerLeave={hideTitleLens}
+              >
+                <span className="hero-title-base">
+                  Building useful things
+                  <span className="hero-title-muted">on the internet.</span>
+                </span>
+                <span
+                  className="hero-title-lens"
+                  ref={titleLensRef}
+                  aria-hidden="true"
+                >
+                  <span className="hero-title-lens-copy">
+                    Building useful things
+                    <span className="hero-title-lens-muted">
+                      on the internet.
+                    </span>
+                  </span>
+                  <span className="hero-title-glass" />
+                </span>
               </h1>
               <p className="hero-intro">
                 Developer, experimenter, and occasional rabbit-hole explorer.
@@ -414,17 +550,10 @@ function App() {
 
             <div className="hero-side-copy" ref={sideCopyRef} aria-hidden="true">
               <p className="hero-index">A LITTLE BIT OF EVERYTHING / 2026</p>
-              <p className="hero-side-title">
+              <p className="hero-side-title" aria-label="Now give it life">
                 Now give it
                 <span className="hero-side-line">
-                  (
-                  <span className="marquee-window">
-                    <span className="marquee-track">
-                      <span>life&nbsp;</span>
-                      <span aria-hidden="true">life&nbsp;</span>
-                    </span>
-                  </span>
-                  )
+                  (<TypewriterWord />)
                 </span>
               </p>
             </div>
@@ -479,6 +608,9 @@ function App() {
                 key={project.key}
                 project={project}
                 featured={index === 0}
+                cardRef={(element) => {
+                  projectCardRefs.current[index] = element;
+                }}
               />
             ))}
           </div>
