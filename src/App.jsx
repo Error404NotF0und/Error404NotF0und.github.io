@@ -300,13 +300,32 @@ function App() {
     const lens = titleLensRef.current;
     if (!lens) return;
     const bounds = event.currentTarget.getBoundingClientRect();
-    lens.style.setProperty("--lens-x", `${event.clientX - bounds.left}px`);
-    lens.style.setProperty("--lens-y", `${event.clientY - bounds.top}px`);
+    const radius = 78;
+    const minX = Math.max(0, radius - bounds.left);
+    const maxX = Math.max(
+      minX,
+      Math.min(bounds.width, window.innerWidth - radius - bounds.left),
+    );
+    const minY = Math.max(0, radius - bounds.top);
+    const maxY = Math.max(
+      minY,
+      Math.min(bounds.height, window.innerHeight - radius - bounds.top),
+    );
+    event.currentTarget.style.setProperty(
+      "--lens-x",
+      `${clamp(event.clientX - bounds.left, minX, maxX)}px`,
+    );
+    event.currentTarget.style.setProperty(
+      "--lens-y",
+      `${clamp(event.clientY - bounds.top, minY, maxY)}px`,
+    );
     lens.classList.add("is-active");
+    event.currentTarget.classList.add("is-lensing");
   };
 
   const hideTitleLens = () => {
     titleLensRef.current?.classList.remove("is-active");
+    titleLensRef.current?.parentElement.classList.remove("is-lensing");
   };
 
   useEffect(() => {
@@ -335,7 +354,32 @@ function App() {
       [0.62, 0],
       [0, 1.02],
     ];
+    const flightStart = 0.42;
+    let autoScrollActive = false;
+    let autoScrollConsumed = false;
+    let autoScrollFrame = 0;
+    let autoScrollStart = 0;
+    let autoScrollTarget = 0;
+    let autoScrollStartedAt = 0;
+    let previousProgress = null;
     let frame = 0;
+
+    const advanceAutoScroll = (timestamp) => {
+      if (!autoScrollActive) return;
+      if (!autoScrollStartedAt) autoScrollStartedAt = timestamp;
+      const progress = clamp((timestamp - autoScrollStartedAt) / 900, 0, 1);
+      window.scrollTo({
+        top: lerp(autoScrollStart, autoScrollTarget, easeInOut(progress)),
+        behavior: "instant",
+      });
+
+      if (progress === 1) {
+        autoScrollActive = false;
+        autoScrollFrame = 0;
+        return;
+      }
+      autoScrollFrame = window.requestAnimationFrame(advanceAutoScroll);
+    };
 
     const updateScene = () => {
       frame = 0;
@@ -345,6 +389,24 @@ function App() {
       const progress = clamp(-bounds.top / scrollDistance, 0, 1);
       const width = window.innerWidth;
       const height = window.innerHeight;
+      if (
+        previousProgress !== null &&
+        previousProgress < flightStart &&
+        progress >= flightStart &&
+        progress > previousProgress &&
+        !autoScrollConsumed
+      ) {
+        autoScrollActive = true;
+        autoScrollConsumed = true;
+        autoScrollStart = window.scrollY;
+        autoScrollTarget = window.scrollY + bounds.bottom - height * 0.25;
+        autoScrollStartedAt = 0;
+        autoScrollFrame = window.requestAnimationFrame(advanceAutoScroll);
+      } else if (progress < flightStart - 0.1 && !autoScrollActive) {
+        autoScrollConsumed = false;
+      }
+      previousProgress = progress;
+
       const releaseProgress = clamp((height - bounds.bottom) / height, 0, 1);
       const mobile = width < 680;
       const cards = posterRefs.current;
@@ -448,15 +510,40 @@ function App() {
     const scheduleUpdate = () => {
       if (!frame) frame = window.requestAnimationFrame(updateScene);
     };
+    const interruptAutoScroll = (event) => {
+      if (!autoScrollActive) return;
+      if (event.type === "wheel" && !event.deltaY) return;
+      if (
+        event.type === "keydown" &&
+        !["ArrowDown", "ArrowUp", "PageDown", "PageUp", "Home", "End", " "].includes(
+          event.key,
+        )
+      ) {
+        return;
+      }
+      autoScrollActive = false;
+      autoScrollConsumed = true;
+      window.cancelAnimationFrame(autoScrollFrame);
+      autoScrollFrame = 0;
+    };
 
     scheduleUpdate();
     window.addEventListener("scroll", scheduleUpdate, { passive: true });
     window.addEventListener("resize", scheduleUpdate);
+    window.addEventListener("wheel", interruptAutoScroll, { passive: true });
+    window.addEventListener("touchstart", interruptAutoScroll, { passive: true });
+    window.addEventListener("pointerdown", interruptAutoScroll, { passive: true });
+    window.addEventListener("keydown", interruptAutoScroll);
 
     return () => {
       window.cancelAnimationFrame(frame);
+      window.cancelAnimationFrame(autoScrollFrame);
       window.removeEventListener("scroll", scheduleUpdate);
       window.removeEventListener("resize", scheduleUpdate);
+      window.removeEventListener("wheel", interruptAutoScroll);
+      window.removeEventListener("touchstart", interruptAutoScroll);
+      window.removeEventListener("pointerdown", interruptAutoScroll);
+      window.removeEventListener("keydown", interruptAutoScroll);
       document.documentElement.classList.remove("kinetic-handoff-active");
       projectCardRefs.current.forEach((card) => {
         if (!card) return;
@@ -509,6 +596,7 @@ function App() {
                 Available for interesting ideas
               </p>
               <h1
+                className="hero-title"
                 id="hero-title"
                 onPointerMove={updateTitleLens}
                 onPointerLeave={hideTitleLens}

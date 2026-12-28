@@ -21,7 +21,6 @@ body {
   background: var(--ink);
   color: var(--paper);
   font-family: "Manrope", "Segoe UI", Arial, sans-serif;
-  -webkit-font-smoothing: antialiased;
 }
 
 h1,
@@ -456,6 +455,19 @@ h1 {
   display: block;
 }
 
+.hero-title.is-lensing .hero-title-base {
+  -webkit-mask-image: radial-gradient(
+    circle 84px at var(--lens-x) var(--lens-y),
+    transparent 0 78px,
+    #000 84px
+  );
+  mask-image: radial-gradient(
+    circle 84px at var(--lens-x) var(--lens-y),
+    transparent 0 78px,
+    #000 84px
+  );
+}
+
 .hero-title-muted {
   display: block;
   color: #8292a7;
@@ -464,9 +476,13 @@ h1 {
 .hero-title-lens {
   position: absolute;
   z-index: 1;
-  inset: 0;
+  inset: -82px;
   overflow: hidden;
-  clip-path: circle(78px at var(--lens-x, 50%) var(--lens-y, 50%));
+  clip-path: circle(
+    78px at
+      calc(var(--lens-x, 50%) + 82px)
+      calc(var(--lens-y, 50%) + 82px)
+  );
   opacity: 0;
   pointer-events: none;
   transition: opacity 160ms ease;
@@ -477,9 +493,15 @@ h1 {
 }
 
 .hero-title-lens-copy {
+  position: absolute;
+  top: 82px;
+  left: 82px;
+  width: calc(100% - 164px);
   color: #f9fbff;
   transform: scale(1.09);
-  transform-origin: var(--lens-x, 50%) var(--lens-y, 50%);
+  transform-origin:
+    calc(var(--lens-x, 50%) + 82px)
+    calc(var(--lens-y, 50%) + 82px);
   text-shadow: 0 0 24px rgba(103, 169, 255, 0.25);
 }
 
@@ -490,8 +512,8 @@ h1 {
 
 .hero-title-glass {
   position: absolute;
-  top: var(--lens-y, 50%);
-  left: var(--lens-x, 50%);
+  top: calc(var(--lens-y, 50%) + 82px);
+  left: calc(var(--lens-x, 50%) + 82px);
   width: 156px;
   aspect-ratio: 1;
   border: 1px solid rgba(220, 236, 255, 0.5);
@@ -926,6 +948,7 @@ html.kinetic-handoff-active .project-card {
 
 @media (prefers-reduced-motion: reduce) {
   html { scroll-behavior: auto; }
+  .hero-title-lens { display: none; }
   *, *::before, *::after {
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
